@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Microsoft.EntityFrameworkCore;
 using WorkflowAutomation.Application.Interfaces;
 using WorkflowAutomation.Domain.DTO;
@@ -17,64 +17,104 @@ namespace WorkflowAutomation.Application.Services
             _mapper = mapper;
         }
 
-        public async Task<IEnumerable<PurchaseRequest>> GetAllAsync()
+        // Visibility rules:
+        //  Admin   -> everything
+        //  Manager -> own requests + requests of direct reports (ManagerId == me)
+        //  Others  -> only own requests
+        private IQueryable<PurchaseRequest> Visible(int userId, string role)
         {
-            return await _context.PurchaseRequests
-                .Include(p => p.User)
-                    .ThenInclude(u => u.Department)
-                .Include(p => p.User)
-                    .ThenInclude(u => u.Role)
-                .ToListAsync();
+            var query = _context.PurchaseRequests.AsQueryable();
 
-        }
-        public async Task<int> CreateAsync(PurchaseRequestDTO request)
-        {
-            try
+            if (role == "Admin") return query;
+
+            if (role == "Manager")
             {
-                var entity = _mapper.Map<PurchaseRequest>(request);
-                entity.CreatedByUserId = 52;
-                await _context.PurchaseRequests.AddAsync(entity);
-
-                await _context.SaveChangesAsync();
-                return entity.Id;
+                return query.Where(p =>
+                    p.CreatedByUserId == userId ||
+                    p.User!.ManagerId == userId);
             }
-            catch (Exception ex) { }
-            return 0;
+
+            return query.Where(p => p.CreatedByUserId == userId);
         }
 
-        public async Task<PurchaseRequest?> GetByIdAsync(int id)
+        public async Task<IEnumerable<PurchaseRequestResponseDTO>> GetAllAsync(int userId, string role)
         {
-            return await _context.PurchaseRequests
-                .FirstOrDefaultAsync(x => x.Id == id);
+            var list = await Visible(userId, role)
+                .Include(p => p.User)
+                    .ThenInclude(u => u!.Department)
+                .Include(p => p.User)
+                    .ThenInclude(u => u!.Role)
+                .AsNoTracking()
+                .ToListAsync();
+            return _mapper.Map<IEnumerable<PurchaseRequestResponseDTO>>(list);
         }
 
-        public async Task<bool> UpdateAsync(int id, PurchaseRequest request)
+        public async Task<int> CreateAsync(PurchaseRequestDTO request, int userId)
         {
-            var existingRequest = await _context.PurchaseRequests
-                .FirstOrDefaultAsync(x => x.Id == id);
-
-            if (existingRequest == null)
-                return false;
-
-            existingRequest.Name = request.Name;
-            existingRequest.Description = request.Description;
-
+            var entity = _mapper.Map<PurchaseRequest>(request);
+            entity.CreatedByUserId = userId;
+            await _context.PurchaseRequests.AddAsync(entity);
             await _context.SaveChangesAsync();
+            return entity.Id;
+        }
 
+        public async Task<PurchaseRequestResponseDTO?> GetByIdAsync(int id, int userId, string role)
+        {
+            var entity = await Visible(userId, role)
+                .AsNoTracking()
+                .Include(p => p.User).ThenInclude(u => u!.Department)
+                .Include(p => p.User).ThenInclude(u => u!.Role)
+                .FirstOrDefaultAsync(x => x.Id == id);
+            return entity == null ? null : _mapper.Map<PurchaseRequestResponseDTO>(entity);
+        }
+
+        public async Task<bool> UpdateAsync(int id, PurchaseRequest request, int userId, string role)
+        {
+            var existing = await Visible(userId, role).FirstOrDefaultAsync(x => x.Id == id);
+            if (existing == null) return false;
+
+            existing.Name = request.Name;
+            existing.Description = request.Description;
+            await _context.SaveChangesAsync();
             return true;
         }
 
-        public async Task<bool> DeleteAsync(int id)
+        public Task<bool> ApproveAsync(int id, int userId, string role) =>
+            ActAsync(id, userId, role, RequestStatus.Approved, null);
+
+        public Task<bool> RejectAsync(int id, string? remarks, int userId, string role) =>
+            ActAsync(id, userId, role, RequestStatus.Rejected, remarks);
+
+        // Returns false if not found / not visible. Throws InvalidOperationException for rule violations (-> 400).
+        private async Task<bool> ActAsync(int id, int userId, string role, RequestStatus newStatus, string? remarks)
         {
-            var request = await _context.PurchaseRequests
-                .FirstOrDefaultAsync(x => x.Id == id);
+            if (role != "Admin" && role != "Manager")
+                throw new InvalidOperationException("Only a Manager or Admin can act on requests.");
 
-            if (request == null)
-                return false;
+            var request = await Visible(userId, role).FirstOrDefaultAsync(x => x.Id == id);
+            if (request == null) return false;
 
-            _context.PurchaseRequests.Remove(request);
+            if (role == "Manager" && request.CreatedByUserId == userId)
+                throw new InvalidOperationException("You cannot approve or reject your own request.");
+
+            if (request.Status != RequestStatus.Pending)
+                throw new InvalidOperationException($"Request is already {request.Status}.");
+
+            request.Status = newStatus;
+            request.Remarks = remarks;
+            request.ActionByUserId = userId;
+            request.ActionDate = DateTime.UtcNow;
             await _context.SaveChangesAsync();
+            return true;
+        }
 
+        public async Task<bool> DeleteAsync(int id, int userId, string role)
+        {
+            var existing = await Visible(userId, role).FirstOrDefaultAsync(x => x.Id == id);
+            if (existing == null) return false;
+
+            _context.PurchaseRequests.Remove(existing);
+            await _context.SaveChangesAsync();
             return true;
         }
     }

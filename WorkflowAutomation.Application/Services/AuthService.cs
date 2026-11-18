@@ -48,6 +48,7 @@ namespace WorkflowAutomation.Application.Services
         public async Task<string> LoginAsync(string email, string password)
         {
             var user = await _context.Users
+                .Include(u => u.Role)
                 .FirstOrDefaultAsync(u => u.Email == email);
 
             if (user == null)

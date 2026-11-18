@@ -24,7 +24,16 @@ namespace WorkflowAutomation.Domain.DTO
         [ForeignKey(nameof(User))]
         public int CreatedByUserId { get; set; }
 
-        public bool IsActive { get; set; } 
+        public bool IsActive { get; set; }
+
+        public RequestStatus Status { get; set; } = RequestStatus.Pending;
+
+        [MaxLength(500)]
+        public string? Remarks { get; set; }
+
+        public int? ActionByUserId { get; set; }
+
+        public DateTime? ActionDate { get; set; }
 
         public DateTime CreatedDate { get; set; }
 

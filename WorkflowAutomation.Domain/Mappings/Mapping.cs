@@ -9,6 +9,7 @@ namespace WorkflowAutomation.Domain.Mappings
         {
             CreateMap<GetUserDTO, User>().ReverseMap();
             CreateMap<PurchaseRequestDTO, PurchaseRequest>().ReverseMap();
+            CreateMap<PurchaseRequest, PurchaseRequestResponseDTO>();
         }
     }
 }

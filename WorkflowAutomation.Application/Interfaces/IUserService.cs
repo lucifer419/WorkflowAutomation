@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+﻿using System.Collections.Generic;
 using System.Threading.Tasks;
 using WorkflowAutomation.Domain.DTO;
 
@@ -9,6 +6,11 @@ namespace WorkflowAutomation.Application.Interfaces
 {
     public interface IUserService
     {
-        Task<IEnumerable<GetUserDTO>> GetAllAsync();
+        Task<IEnumerable<GetUserDTO>> GetAllAsync(int userId, string role);
+        Task<GetUserDTO?> GetByIdAsync(int id);
+        Task<GetUserDTO?> GetByIdAsync(int id, int userId, string role);
+        Task<GetUserDTO> CreateAsync(RegisterRequest request);
+        Task<GetUserDTO?> UpdateAsync(int id, UpdateUserRequest request);
+        Task<bool> DeleteAsync(int id);
     }
 }

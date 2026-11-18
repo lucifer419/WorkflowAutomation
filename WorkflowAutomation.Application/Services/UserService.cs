@@ -1,15 +1,11 @@
 ﻿using AutoMapper;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Security.Policy;
-using System.Text;
 using System.Threading.Tasks;
 using WorkflowAutomation.Application.Interfaces;
 using WorkflowAutomation.Domain.DTO;
-using WorkflowAutomation.Domain.Mappings;
 using WorkflowAutomation.Infrastructure.Data;
 
 namespace WorkflowAutomation.Application.Services
@@ -18,20 +14,129 @@ namespace WorkflowAutomation.Application.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly IMapper _mapper;
+        private readonly PasswordHasher<User> _passwordHasher = new();
+
         public UserService(ApplicationDbContext context, IMapper mapper)
         {
             _context = context;
             _mapper = mapper;
         }
-        public async Task<IEnumerable<GetUserDTO>> GetAllAsync()
+
+        // Admin -> all users; Manager -> direct reports (ManagerId == me).
+        public async Task<IEnumerable<GetUserDTO>> GetAllAsync(int userId, string role)
         {
-            var users = await _context.Users
+            var query = _context.Users
                 .AsNoTracking()
                 .Include(u => u.Department)
-                .Include(u=>u.Role)
-                .ToListAsync();
+                .Include(u => u.Role)
+                .AsQueryable();
 
-            return _mapper.Map<IEnumerable<GetUserDTO>>(users);
+            if (role != "Admin")
+            {
+                query = query.Where(u => u.ManagerId == userId);
+            }
+
+            return _mapper.Map<IEnumerable<GetUserDTO>>(await query.ToListAsync());
+        }
+
+        public async Task<GetUserDTO?> GetByIdAsync(int id, int userId, string role)
+        {
+            var dto = await GetByIdAsync(id);
+            if (dto == null || role == "Admin") return dto;
+
+            return dto.ManagerId == userId ? dto : null;
+        }
+
+        public async Task<GetUserDTO?> GetByIdAsync(int id)
+        {
+            var user = await _context.Users
+                .AsNoTracking()
+                .Include(u => u.Department)
+                .Include(u => u.Role)
+                .FirstOrDefaultAsync(u => u.Id == id);
+
+            return user == null ? null : _mapper.Map<GetUserDTO>(user);
+        }
+
+        // If a manager is chosen, the user's department is always the manager's department.
+        private async Task<int> ResolveDeptIdAsync(int managerId, int requestedDeptId)
+        {
+            if (managerId == 0) return requestedDeptId;
+
+            var manager = await _context.Users
+                .AsNoTracking()
+                .Where(u => u.Id == managerId)
+                .Select(u => new { u.DeptId })
+                .FirstOrDefaultAsync();
+
+            if (manager == null)
+                throw new InvalidOperationException("Invalid Manager.");
+
+            return manager.DeptId;
+        }
+
+        public async Task<GetUserDTO> CreateAsync(RegisterRequest request)
+        {
+            if (await _context.Users.AnyAsync(u => u.Email == request.Email))
+                throw new InvalidOperationException("Email already registered.");
+            var deptId = await ResolveDeptIdAsync(request.ManagerId, request.DeptId);
+            if (!await _context.Departments.AnyAsync(d => d.Id == deptId))
+                throw new InvalidOperationException("Invalid Department.");
+            if (!await _context.Roles.AnyAsync(r => r.Id == request.RoleId))
+                throw new InvalidOperationException("Invalid Role.");
+
+            var user = new User
+            {
+                FirstName = request.FirstName,
+                LastName = request.LastName,
+                Email = request.Email,
+                DeptId = deptId,
+                RoleId = request.RoleId,
+                ManagerId = request.ManagerId
+            };
+            user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
+
+            _context.Users.Add(user);
+            await _context.SaveChangesAsync();
+
+            return (await GetByIdAsync(user.Id))!;
+        }
+
+        public async Task<GetUserDTO?> UpdateAsync(int id, UpdateUserRequest request)
+        {
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
+            if (user == null) return null;
+
+            if (await _context.Users.AnyAsync(u => u.Email == request.Email && u.Id != id))
+                throw new InvalidOperationException("Email already registered.");
+            var deptId = await ResolveDeptIdAsync(request.ManagerId, request.DeptId);
+            if (!await _context.Departments.AnyAsync(d => d.Id == deptId))
+                throw new InvalidOperationException("Invalid Department.");
+            if (!await _context.Roles.AnyAsync(r => r.Id == request.RoleId))
+                throw new InvalidOperationException("Invalid Role.");
+
+            user.FirstName = request.FirstName;
+            user.LastName = request.LastName;
+            user.Email = request.Email;
+            user.DeptId = deptId;
+            user.RoleId = request.RoleId;
+            user.ManagerId = request.ManagerId;
+
+            if (!string.IsNullOrWhiteSpace(request.Password))
+                user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
+
+            await _context.SaveChangesAsync();
+            return await GetByIdAsync(id);
+        }
+
+        public async Task<bool> DeleteAsync(int id)
+        {
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
+            if (user == null) return false;
+
+            _context.Users.Remove(user);
+            await _context.SaveChangesAsync();
+            return true;
         }
     }
 }
