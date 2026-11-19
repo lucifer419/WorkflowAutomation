@@ -5,6 +5,12 @@ VisualStudioVersion = 17.14.37806.7 d17.14
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WorkflowAutomation.API", "WorkflowAutomation.API\WorkflowAutomation.API.csproj", "{38A9FE8F-B02F-4C28-BE68-B4D187EA1B28}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WorkflowAutomation.Domain", "WorkflowAutomation.Domain\WorkflowAutomation.Domain.csproj", "{502693E0-9C10-419A-9CAA-E3E8A6453FDC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WorkflowAutomation.Application", "WorkflowAutomation.Application\WorkflowAutomation.Application.csproj", "{895062E6-78CC-4E4F-871C-9AE89F93C8D7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WorkflowAutomation.Infrastructure", "WorkflowAutomation.Infrastructure\WorkflowAutomation.Infrastructure.csproj", "{03C62380-A21F-4CDA-868D-93D0ACEA38CE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +21,18 @@ Global
 		{38A9FE8F-B02F-4C28-BE68-B4D187EA1B28}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{38A9FE8F-B02F-4C28-BE68-B4D187EA1B28}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{38A9FE8F-B02F-4C28-BE68-B4D187EA1B28}.Release|Any CPU.Build.0 = Release|Any CPU
+		{502693E0-9C10-419A-9CAA-E3E8A6453FDC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{502693E0-9C10-419A-9CAA-E3E8A6453FDC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{502693E0-9C10-419A-9CAA-E3E8A6453FDC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{502693E0-9C10-419A-9CAA-E3E8A6453FDC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{895062E6-78CC-4E4F-871C-9AE89F93C8D7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{895062E6-78CC-4E4F-871C-9AE89F93C8D7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{895062E6-78CC-4E4F-871C-9AE89F93C8D7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{895062E6-78CC-4E4F-871C-9AE89F93C8D7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{03C62380-A21F-4CDA-868D-93D0ACEA38CE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{03C62380-A21F-4CDA-868D-93D0ACEA38CE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{03C62380-A21F-4CDA-868D-93D0ACEA38CE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{03C62380-A21F-4CDA-868D-93D0ACEA38CE}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
