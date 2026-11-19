@@ -39,6 +39,35 @@ namespace WorkflowAutomation.Application.Services
             return _mapper.Map<IEnumerable<GetUserDTO>>(await query.ToListAsync());
         }
 
+        public async Task<PagedResult<GetUserDTO>> SearchAsync(UserFilter filter, int userId, string role)
+        {
+            var query = _context.Users.AsNoTracking().Include(u => u.Department).Include(u => u.Role).AsQueryable();
+
+            if (role != "Admin") query = query.Where(u => u.ManagerId == userId);
+            if (filter.DeptId != null) query = query.Where(u => u.DeptId == filter.DeptId);
+            if (!string.IsNullOrWhiteSpace(filter.Search))
+                query = query.Where(u => u.FirstName.Contains(filter.Search) || u.LastName.Contains(filter.Search) || u.Email.Contains(filter.Search));
+
+            var total = await query.CountAsync();
+            var users = await query.OrderBy(u => u.Id)
+                .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToListAsync();
+
+            return new PagedResult<GetUserDTO>
+            {
+                Items = _mapper.Map<List<GetUserDTO>>(users), Page = filter.Page, PageSize = filter.PageSize, TotalCount = total
+            };
+        }
+
+        public async Task<CurrentUserDTO?> GetCurrentAsync(int userId)
+        {
+            return await _context.Users.AsNoTracking().Where(u => u.Id == userId)
+                .Select(u => new CurrentUserDTO
+                {
+                    Id = u.Id, FullName = u.FirstName + " " + u.LastName, Email = u.Email,
+                    Role = u.Role.Name, Department = u.Department.Name
+                }).FirstOrDefaultAsync();
+        }
+
         public async Task<GetUserDTO?> GetByIdAsync(int id, int userId, string role)
         {
             var dto = await GetByIdAsync(id);

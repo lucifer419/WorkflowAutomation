@@ -26,6 +26,10 @@ namespace WorkflowAutomation.API.Controllers
             return Ok(users);
         }
 
+        [HttpGet("search")]
+        public async Task<IActionResult> Search([FromQuery] UserFilter filter)
+            => Ok(await _userService.SearchAsync(filter, CurrentUserId, CurrentRole));
+
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetById(int id)
         {
@@ -37,30 +41,16 @@ namespace WorkflowAutomation.API.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] RegisterRequest request)
         {
-            try
-            {
-                var user = await _userService.CreateAsync(request);
-                return CreatedAtAction(nameof(GetById), new { id = user.Id }, user);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            var user = await _userService.CreateAsync(request);
+            return CreatedAtAction(nameof(GetById), new { id = user.Id }, user);
         }
 
         [Authorize(Roles = "Admin")]
         [HttpPut("{id:int}")]
         public async Task<IActionResult> Update(int id, [FromBody] UpdateUserRequest request)
         {
-            try
-            {
-                var user = await _userService.UpdateAsync(id, request);
-                return user == null ? NotFound() : Ok(user);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            var user = await _userService.UpdateAsync(id, request);
+            return user == null ? NotFound() : Ok(user);
         }
 
         [Authorize(Roles = "Admin")]

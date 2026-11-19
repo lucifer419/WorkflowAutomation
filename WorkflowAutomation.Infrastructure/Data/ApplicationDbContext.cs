@@ -21,5 +21,6 @@ namespace WorkflowAutomation.Infrastructure.Data
         public DbSet<Department> Departments { get; set; }
         public DbSet<Role> Roles { get; set; }
         public DbSet<RevokedToken> RevokedTokens { get; set; }
+        public DbSet<AuditLog> AuditLogs { get; set; }
     }
 }

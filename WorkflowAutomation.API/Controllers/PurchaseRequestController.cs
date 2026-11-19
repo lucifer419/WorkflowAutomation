@@ -29,6 +29,10 @@ namespace WorkflowAutomation.API.Controllers
             return Ok(requests);
         }
 
+        [HttpGet("search")]
+        public async Task<IActionResult> Search([FromQuery] RequestFilter filter)
+            => Ok(await _requestService.SearchAsync(filter, CurrentUserId, CurrentRole));
+
         [HttpPost("create-request")]
         public async Task<IActionResult> Create(PurchaseRequestDTO request)
         {
@@ -63,31 +67,21 @@ namespace WorkflowAutomation.API.Controllers
         [HttpPut("approve/{id}")]
         public async Task<IActionResult> Approve(int id)
         {
-            try
-            {
-                var ok = await _requestService.ApproveAsync(id, CurrentUserId, CurrentRole);
-                return ok ? Ok(await _requestService.GetByIdAsync(id, CurrentUserId, CurrentRole)) : NotFound();
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            var ok = await _requestService.ApproveAsync(id, CurrentUserId, CurrentRole);
+            return ok ? Ok(await _requestService.GetByIdAsync(id, CurrentUserId, CurrentRole)) : NotFound();
         }
 
         [Authorize(Roles = "Admin,Manager")]
         [HttpPut("reject/{id}")]
         public async Task<IActionResult> Reject(int id, [FromBody] RejectRequest body)
         {
-            try
-            {
-                var ok = await _requestService.RejectAsync(id, body?.Remarks, CurrentUserId, CurrentRole);
-                return ok ? Ok(await _requestService.GetByIdAsync(id, CurrentUserId, CurrentRole)) : NotFound();
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            var ok = await _requestService.RejectAsync(id, body?.Remarks, CurrentUserId, CurrentRole);
+            return ok ? Ok(await _requestService.GetByIdAsync(id, CurrentUserId, CurrentRole)) : NotFound();
         }
+
+        [HttpPut("cancel/{id}")]
+        public async Task<IActionResult> Cancel(int id)
+            => await _requestService.CancelAsync(id, CurrentUserId, CurrentRole) ? NoContent() : NotFound();
 
         [HttpDelete("delete/{id}")]
         public async Task<IActionResult> Delete(int id)

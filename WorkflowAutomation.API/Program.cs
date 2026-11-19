@@ -2,8 +2,11 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Serilog;
 using System.Security.Claims;
 using System.Text;
+using WorkflowAutomation.Application.Events;
+using WorkflowAutomation.Application.Events.Handlers;
 using WorkflowAutomation.Application.Interfaces;
 using WorkflowAutomation.Application.Services;
 using WorkflowAutomation.Domain.Mappings;
@@ -17,9 +20,19 @@ namespace WorkflowAutomation.API
         {
             var builder = WebApplication.CreateBuilder(args);
 
+            // Serilog: console + Seq (events/logs searchable at the Seq URL)
+            builder.Host.UseSerilog((ctx, lc) => lc
+                .ReadFrom.Configuration(ctx.Configuration)
+                .Enrich.FromLogContext()
+                .Enrich.WithProperty("Application", "WorkflowAutomation")
+                .WriteTo.Console()
+                .WriteTo.Seq(ctx.Configuration["Serilog:Seq:ServerUrl"] ?? "http://localhost:5341"));
+
             // Add services to the container.
 
             builder.Services.AddControllers();
+            builder.Services.AddExceptionHandler<WorkflowAutomation.API.Middleware.GlobalExceptionHandler>();
+            builder.Services.AddProblemDetails();
             // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen();
@@ -32,6 +45,20 @@ namespace WorkflowAutomation.API
             builder.Services.AddScoped<JwtService>();
             builder.Services.AddScoped<TokenBlacklistService>();
             builder.Services.AddScoped<IRoleService, RoleService>();
+            builder.Services.AddScoped<IEventPublisher, InMemoryEventPublisher>();
+            builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+            builder.Services.AddScoped(typeof(IEventHandler<>), typeof(DbAuditHandler<>));
+            builder.Services.AddScoped<IEventHandler<PurchaseRequestCancelledEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<IEventHandler<DepartmentCreatedEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<IEventHandler<DepartmentUpdatedEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<IEventHandler<DepartmentDeletedEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<AuditLogHandler>();
+            builder.Services.AddScoped<IEventHandler<PurchaseRequestCreatedEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<IEventHandler<PurchaseRequestUpdatedEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<IEventHandler<PurchaseRequestDeletedEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<IEventHandler<PurchaseRequestStatusChangedEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<IEventHandler<UserLoggedInEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
+            builder.Services.AddScoped<IEventHandler<UserLoginFailedEvent>>(sp => sp.GetRequiredService<AuditLogHandler>());
             builder.Services.AddAutoMapper(cfg => { }, typeof(Mapping));
             var jwt = builder.Configuration.GetSection("Jwt");
             builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -79,6 +106,7 @@ namespace WorkflowAutomation.API
                 app.UseSwaggerUI();
             }
 
+            app.UseExceptionHandler();
             app.UseHttpsRedirection();
 
             app.UseCors("AngularUI");

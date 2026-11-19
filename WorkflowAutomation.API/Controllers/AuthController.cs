@@ -30,15 +30,8 @@ namespace WorkflowAutomation.API.Controllers
                 RoleId = request.RoleId
             };
 
-            try
-            {
-                var userId = await _authService.RegisterAsync(user, request.Password);
-                return Ok(new { Message = "User registered successfully", UserId = userId });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
+            var userId = await _authService.RegisterAsync(user, request.Password);
+            return Ok(new { Message = "User registered successfully", UserId = userId });
         }
 
         [Authorize]
@@ -55,19 +48,21 @@ namespace WorkflowAutomation.API.Controllers
             return Ok(new { Message = "Logged out successfully" });
         }
 
+        [Authorize]
+        [HttpGet("me")]
+        public async Task<IActionResult> Me([FromServices] IUserService users)
+        {
+            var id = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            var me = await users.GetCurrentAsync(id);
+            return me == null ? NotFound() : Ok(me);
+        }
+
         [AllowAnonymous]
         [HttpPost("login")]
         public async Task<IActionResult> Login(LoginRequest request)
         {
-            try
-            {
-                var token = await _authService.LoginAsync(request.Email, request.Password);
-                return Ok(new { Token = token });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Unauthorized(new { message = ex.Message });
-            }
+            var token = await _authService.LoginAsync(request.Email, request.Password);
+            return Ok(new { Token = token });
         }
     }
 }
