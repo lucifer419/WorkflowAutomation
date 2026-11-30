@@ -39,6 +39,75 @@ namespace WorkflowAutomation.Application.Services
             return _mapper.Map<IEnumerable<GetUserDTO>>(await query.ToListAsync());
         }
 
+        public async Task<PagedResult<GetUserDTO>> SearchAsync(UserFilter filter, int userId, string role)
+        {
+            var query = _context.Users.AsNoTracking().Include(u => u.Department).Include(u => u.Role).AsQueryable();
+
+            if (role != "Admin") query = query.Where(u => u.ManagerId == userId);
+            if (filter.DeptId != null) query = query.Where(u => u.DeptId == filter.DeptId);
+            if (!string.IsNullOrWhiteSpace(filter.Search))
+                query = query.Where(u => u.FirstName.Contains(filter.Search) || u.LastName.Contains(filter.Search) || u.Email.Contains(filter.Search));
+
+            var total = await query.CountAsync();
+            var users = await query.OrderBy(u => u.Id)
+                .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToListAsync();
+
+            return new PagedResult<GetUserDTO>
+            {
+                Items = _mapper.Map<List<GetUserDTO>>(users), Page = filter.Page, PageSize = filter.PageSize, TotalCount = total
+            };
+        }
+
+        public async Task<CurrentUserDTO?> GetCurrentAsync(int userId)
+        {
+            return await _context.Users.AsNoTracking().Where(u => u.Id == userId)
+                .Select(u => new CurrentUserDTO
+                {
+                    Id = u.Id, FullName = u.FirstName + " " + u.LastName, Email = u.Email,
+                    Role = u.Role.Name, Department = u.Department.Name,
+                    ManagerName = _context.Users.Where(m => m.Id == u.ManagerId)
+                        .Select(m => m.FirstName + " " + m.LastName).FirstOrDefault(),
+                    ProfilePicture = u.ProfilePicture
+                }).FirstOrDefaultAsync();
+        }
+
+        private static readonly string[] AllowedImageExtensions = { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
+        private const long MaxImageBytes = 2 * 1024 * 1024;
+
+        public async Task<string> UpdateProfilePictureAsync(int userId, Stream content, string fileName, string? contentType, long length, string webRootPath)
+        {
+            if (contentType == null || !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Only image files are allowed.");
+
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId)
+                ?? throw new UnauthorizedAccessException("User not found.");
+
+            var ext = Path.GetExtension(fileName).ToLowerInvariant();
+            if (length == 0)
+                throw new InvalidOperationException("File is required.");
+            if (!AllowedImageExtensions.Contains(ext))
+                throw new InvalidOperationException("Only jpg, jpeg, png, gif and webp images are allowed.");
+            if (length > MaxImageBytes)
+                throw new InvalidOperationException("Image must be 2 MB or smaller.");
+
+            var uploadDir = Path.Combine(webRootPath, "uploads");
+            Directory.CreateDirectory(uploadDir);
+
+            var newName = $"{Guid.NewGuid():N}{ext}";
+            await using (var fs = File.Create(Path.Combine(uploadDir, newName)))
+                await content.CopyToAsync(fs);
+
+            if (!string.IsNullOrEmpty(user.ProfilePicture))
+            {
+                var oldPath = Path.Combine(webRootPath, user.ProfilePicture.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(oldPath)) File.Delete(oldPath);
+            }
+
+            user.ProfilePicture = $"/uploads/{newName}";
+            await _context.SaveChangesAsync();
+            return user.ProfilePicture;
+        }
+
         public async Task<GetUserDTO?> GetByIdAsync(int id, int userId, string role)
         {
             var dto = await GetByIdAsync(id);

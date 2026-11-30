@@ -9,7 +9,9 @@ namespace WorkflowAutomation.Domain.Mappings
         {
             CreateMap<GetUserDTO, User>().ReverseMap();
             CreateMap<PurchaseRequestDTO, PurchaseRequest>().ReverseMap();
-            CreateMap<PurchaseRequest, PurchaseRequestResponseDTO>();
+            CreateMap<PurchaseRequest, PurchaseRequestResponseDTO>()
+                .ForMember(d => d.CreatedByName, o => o.MapFrom(s => s.User == null ? null : s.User.FirstName + " " + s.User.LastName))
+                .ForMember(d => d.ActionByName, o => o.Ignore());
         }
     }
 }

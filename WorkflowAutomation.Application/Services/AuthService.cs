@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using WorkflowAutomation.Application.Events;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,8 +18,13 @@ namespace WorkflowAutomation.Application.Services
         private readonly ApplicationDbContext _context;
         private readonly PasswordHasher<User> _passwordHasher;
         private readonly JwtService _jwtService;
-        public AuthService(ApplicationDbContext context, JwtService jwtService)
+        private readonly IEventPublisher _events;
+        private readonly ILogger<AuthService> _logger;
+        public AuthService(ApplicationDbContext context, JwtService jwtService,
+            IEventPublisher events, ILogger<AuthService> logger)
         {
+            _events = events;
+            _logger = logger;
             _context = context;
             _passwordHasher = new PasswordHasher<User>();
             _jwtService = jwtService;
@@ -41,6 +48,7 @@ namespace WorkflowAutomation.Application.Services
             if (!await _context.Roles.AnyAsync(r => r.Id == user.RoleId))
                 throw new InvalidOperationException("Invalid Role.");
             await _context.SaveChangesAsync();
+            _logger.LogInformation("User {UserId} registered", user.Id);
 
             return user.Id;
         }
@@ -52,15 +60,38 @@ namespace WorkflowAutomation.Application.Services
                 .FirstOrDefaultAsync(u => u.Email == email);
 
             if (user == null)
-                throw new InvalidOperationException("Invalid email or password.");
+            {
+                await _events.PublishAsync(new UserLoginFailedEvent(email));
+                throw new UnauthorizedAccessException("Invalid email or password.");
+            }
 
             var result = _passwordHasher.VerifyHashedPassword(
                 user, user.PasswordHash, password);
 
             if (result == PasswordVerificationResult.Failed)
-                throw new InvalidOperationException("Invalid email or password.");
+            {
+                await _events.PublishAsync(new UserLoginFailedEvent(email));
+                throw new UnauthorizedAccessException("Invalid email or password.");
+            }
 
+            await _events.PublishAsync(new UserLoggedInEvent(user.Id, user.Email));
             return _jwtService.GenerateToken(user);
+        }
+
+        public async Task ChangePasswordAsync(int userId, string currentPassword, string newPassword)
+        {
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId)
+                ?? throw new UnauthorizedAccessException("User not found.");
+
+            if (string.IsNullOrWhiteSpace(newPassword))
+                throw new InvalidOperationException("New password is required.");
+
+            if (_passwordHasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword) == PasswordVerificationResult.Failed)
+                throw new InvalidOperationException("Current password is incorrect.");
+
+            user.PasswordHash = _passwordHasher.HashPassword(user, newPassword);
+            await _context.SaveChangesAsync();
+            await _events.PublishAsync(new UserPasswordChangedEvent(user.Id));
         }
     }
 }

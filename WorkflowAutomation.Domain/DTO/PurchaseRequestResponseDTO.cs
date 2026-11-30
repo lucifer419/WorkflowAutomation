@@ -13,6 +13,8 @@ namespace WorkflowAutomation.Domain.DTO
         public int? ActionByUserId { get; set; }
         public DateTime? ActionDate { get; set; }
         public DateTime CreatedDate { get; set; }
+        public string? CreatedByName { get; set; }
+        public string? ActionByName { get; set; }
         public GetUserDTO? User { get; set; }
     }
 }
