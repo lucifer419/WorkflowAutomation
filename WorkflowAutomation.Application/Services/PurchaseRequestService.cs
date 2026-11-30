@@ -61,8 +61,9 @@ namespace WorkflowAutomation.Application.Services
 
         public async Task<PagedResult<PurchaseRequestResponseDTO>> SearchAsync(RequestFilter filter, int userId, string role)
         {
-            var query = Visible(userId, role);
-
+            var query = filter.Mine
+                ? _context.PurchaseRequests.Where(p => p.CreatedByUserId == userId)
+                : Visible(userId, role);
             if (filter.Status != null) query = query.Where(p => p.Status == filter.Status);
             if (filter.FromDate != null) query = query.Where(p => p.CreatedDate >= filter.FromDate.Value.Date);
             if (filter.ToDate != null) query = query.Where(p => p.CreatedDate < filter.ToDate.Value.Date.AddDays(1));

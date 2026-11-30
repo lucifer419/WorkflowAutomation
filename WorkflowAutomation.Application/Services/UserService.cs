@@ -64,8 +64,48 @@ namespace WorkflowAutomation.Application.Services
                 .Select(u => new CurrentUserDTO
                 {
                     Id = u.Id, FullName = u.FirstName + " " + u.LastName, Email = u.Email,
-                    Role = u.Role.Name, Department = u.Department.Name
+                    Role = u.Role.Name, Department = u.Department.Name,
+                    ManagerName = _context.Users.Where(m => m.Id == u.ManagerId)
+                        .Select(m => m.FirstName + " " + m.LastName).FirstOrDefault(),
+                    ProfilePicture = u.ProfilePicture
                 }).FirstOrDefaultAsync();
+        }
+
+        private static readonly string[] AllowedImageExtensions = { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
+        private const long MaxImageBytes = 2 * 1024 * 1024;
+
+        public async Task<string> UpdateProfilePictureAsync(int userId, Stream content, string fileName, string? contentType, long length, string webRootPath)
+        {
+            if (contentType == null || !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Only image files are allowed.");
+
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId)
+                ?? throw new UnauthorizedAccessException("User not found.");
+
+            var ext = Path.GetExtension(fileName).ToLowerInvariant();
+            if (length == 0)
+                throw new InvalidOperationException("File is required.");
+            if (!AllowedImageExtensions.Contains(ext))
+                throw new InvalidOperationException("Only jpg, jpeg, png, gif and webp images are allowed.");
+            if (length > MaxImageBytes)
+                throw new InvalidOperationException("Image must be 2 MB or smaller.");
+
+            var uploadDir = Path.Combine(webRootPath, "uploads");
+            Directory.CreateDirectory(uploadDir);
+
+            var newName = $"{Guid.NewGuid():N}{ext}";
+            await using (var fs = File.Create(Path.Combine(uploadDir, newName)))
+                await content.CopyToAsync(fs);
+
+            if (!string.IsNullOrEmpty(user.ProfilePicture))
+            {
+                var oldPath = Path.Combine(webRootPath, user.ProfilePicture.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(oldPath)) File.Delete(oldPath);
+            }
+
+            user.ProfilePicture = $"/uploads/{newName}";
+            await _context.SaveChangesAsync();
+            return user.ProfilePicture;
         }
 
         public async Task<GetUserDTO?> GetByIdAsync(int id, int userId, string role)

@@ -11,6 +11,8 @@ using WorkflowAutomation.Application.Interfaces;
 using WorkflowAutomation.Application.Services;
 using WorkflowAutomation.Domain.Mappings;
 using WorkflowAutomation.Infrastructure.Data;
+using WorkflowAutomation.Infrastructure.Rag;
+using Npgsql;
 
 namespace WorkflowAutomation.API
 {
@@ -42,6 +44,21 @@ namespace WorkflowAutomation.API
             builder.Services.AddScoped<IAuthService, AuthService>();
             builder.Services.AddScoped<IDepartmentService, DepartmentService>();
             builder.Services.AddScoped<IUserService, UserService>();
+            builder.Services.AddScoped<IAttendanceService, AttendanceService>();
+            builder.Services.AddSingleton(TimeProvider.System);
+
+            // RAG (company policies): Ollama + PostgreSQL/pgvector.
+            var rag = builder.Configuration.GetSection("Rag").Get<RagOptions>() ?? new RagOptions();
+            rag.StoragePath = Path.Combine(builder.Environment.ContentRootPath, rag.StoragePath);
+            builder.Services.AddSingleton(rag);
+            builder.Services.AddHttpClient<IOllamaClient, OllamaClient>(c =>
+            {
+                c.BaseAddress = new Uri(rag.OllamaUrl.TrimEnd('/') + "/");
+                c.Timeout = TimeSpan.FromMinutes(5);
+            });
+            builder.Services.AddSingleton(NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("VectorDb")!));
+            builder.Services.AddSingleton<IPolicyVectorStore, PgPolicyVectorStore>();
+            builder.Services.AddScoped<IPolicyService, PolicyService>();
             builder.Services.AddScoped<JwtService>();
             builder.Services.AddScoped<TokenBlacklistService>();
             builder.Services.AddScoped<IRoleService, RoleService>();
@@ -86,7 +103,8 @@ namespace WorkflowAutomation.API
                         }
                     };
                 });
-            builder.Services.AddAuthorization();
+            builder.Services.AddAuthorization(options =>
+                options.AddPolicy("NonAdmin", p => p.RequireAuthenticatedUser().RequireAssertion(c => !c.User.IsInRole("Admin"))));
             builder.Services.AddCors(options =>
             {
                 options.AddPolicy("AngularUI", policy =>
@@ -108,6 +126,7 @@ namespace WorkflowAutomation.API
 
             app.UseExceptionHandler();
             app.UseHttpsRedirection();
+            app.UseStaticFiles();
 
             app.UseCors("AngularUI");
             app.UseAuthentication();

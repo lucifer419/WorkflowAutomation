@@ -72,6 +72,30 @@ namespace WorkflowAutomation.Application.Events
         public string? EntityType => "User";
         public int? EntityId => null;
     }
+
+    public record UserPasswordChangedEvent(int UserId) : DomainEvent, IAuditable
+    {
+        public string Action => "UserPasswordChanged";
+        public int? ActorUserId => UserId;
+        public string? EntityType => "User";
+        public int? EntityId => UserId;
+    }
+
+    public record AttendanceCheckedInEvent(int AttendanceId, int UserId) : DomainEvent, IAuditable
+    {
+        public string Action => "AttendanceCheckedIn";
+        public int? ActorUserId => UserId;
+        public string? EntityType => "Attendance";
+        public int? EntityId => AttendanceId;
+    }
+
+    public record AttendanceCheckedOutEvent(int AttendanceId, int UserId) : DomainEvent, IAuditable
+    {
+        public string Action => "AttendanceCheckedOut";
+        public int? ActorUserId => UserId;
+        public string? EntityType => "Attendance";
+        public int? EntityId => AttendanceId;
+    }
 }
 
 namespace WorkflowAutomation.Application.Events
@@ -98,5 +122,32 @@ namespace WorkflowAutomation.Application.Events
         public int? ActorUserId => DeletedByUserId;
         public string? EntityType => "Department";
         public int? EntityId => DepartmentId;
+    }
+}
+
+namespace WorkflowAutomation.Application.Events
+{
+    public record PolicyUploadedEvent(int DocumentId, string Title, int UploadedByUserId) : DomainEvent, IAuditable
+    {
+        public string Action => "PolicyUploaded";
+        public int? ActorUserId => UploadedByUserId;
+        public string? EntityType => "PolicyDocument";
+        public int? EntityId => DocumentId;
+    }
+
+    public record PolicyReindexedEvent(int DocumentId, bool FileReplaced, int ReindexedByUserId) : DomainEvent, IAuditable
+    {
+        public string Action => FileReplaced ? "PolicyReplaced" : "PolicyReindexed";
+        public int? ActorUserId => ReindexedByUserId;
+        public string? EntityType => "PolicyDocument";
+        public int? EntityId => DocumentId;
+    }
+
+    public record PolicyDeletedEvent(int DocumentId, string Title, int DeletedByUserId) : DomainEvent, IAuditable
+    {
+        public string Action => "PolicyDeleted";
+        public int? ActorUserId => DeletedByUserId;
+        public string? EntityType => "PolicyDocument";
+        public int? EntityId => DocumentId;
     }
 }

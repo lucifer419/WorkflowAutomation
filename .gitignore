@@ -361,3 +361,8 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Uploaded profile pictures
+WorkflowAutomation.API/wwwroot/uploads/*
+!WorkflowAutomation.API/wwwroot/uploads/.gitkeep
+# Uploaded policy PDFs
+WorkflowAutomation.API/App_Data/

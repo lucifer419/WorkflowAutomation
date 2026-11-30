@@ -23,6 +23,7 @@ namespace WorkflowAutomation.Domain.DTO
         public DateTime? FromDate { get; set; }
         public DateTime? ToDate { get; set; }
         public string? Name { get; set; }
+        public bool Mine { get; set; }
     }
 
     public class UserFilter : PageQuery

@@ -35,6 +35,9 @@ namespace WorkflowAutomation.Domain.DTO
 
         public string PasswordHash { get; set; } = string.Empty;
         public int ManagerId { get; set; }
+
+        [MaxLength(300)]
+        public string? ProfilePicture { get; set; }
         public Department Department { get; set; } = null!;
 
         public Role Role { get; set; } = null!;

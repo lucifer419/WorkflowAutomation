@@ -12,5 +12,7 @@ namespace WorkflowAutomation.Application.Interfaces
         Task<int> RegisterAsync(User user, string password);
 
         Task<string> LoginAsync(string email, string password);
+
+        Task ChangePasswordAsync(int userId, string currentPassword, string newPassword);
     }
 }

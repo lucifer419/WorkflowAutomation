@@ -77,5 +77,21 @@ namespace WorkflowAutomation.Application.Services
             await _events.PublishAsync(new UserLoggedInEvent(user.Id, user.Email));
             return _jwtService.GenerateToken(user);
         }
+
+        public async Task ChangePasswordAsync(int userId, string currentPassword, string newPassword)
+        {
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId)
+                ?? throw new UnauthorizedAccessException("User not found.");
+
+            if (string.IsNullOrWhiteSpace(newPassword))
+                throw new InvalidOperationException("New password is required.");
+
+            if (_passwordHasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword) == PasswordVerificationResult.Failed)
+                throw new InvalidOperationException("Current password is incorrect.");
+
+            user.PasswordHash = _passwordHasher.HashPassword(user, newPassword);
+            await _context.SaveChangesAsync();
+            await _events.PublishAsync(new UserPasswordChangedEvent(user.Id));
+        }
     }
 }

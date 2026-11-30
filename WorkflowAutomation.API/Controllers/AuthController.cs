@@ -57,6 +57,26 @@ namespace WorkflowAutomation.API.Controllers
             return me == null ? NotFound() : Ok(me);
         }
 
+        [Authorize]
+        [HttpPost("profile-picture")]
+        [Consumes("multipart/form-data")]
+        public async Task<IActionResult> UploadProfilePicture(IFormFile file, [FromServices] IUserService users, [FromServices] IWebHostEnvironment env)
+        {
+            var id = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            await using var stream = file.OpenReadStream();
+            var url = await users.UpdateProfilePictureAsync(id, stream, file.FileName, file.ContentType, file.Length, env.WebRootPath);
+            return Ok(new { profilePicture = url });
+        }
+
+        [Authorize]
+        [HttpPost("change-password")]
+        public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+        {
+            var id = int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+            await _authService.ChangePasswordAsync(id, request.CurrentPassword, request.NewPassword);
+            return Ok(new { message = "Password changed successfully." });
+        }
+
         [AllowAnonymous]
         [HttpPost("login")]
         public async Task<IActionResult> Login(LoginRequest request)
