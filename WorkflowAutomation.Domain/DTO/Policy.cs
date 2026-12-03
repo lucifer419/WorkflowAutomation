@@ -47,6 +47,9 @@ namespace WorkflowAutomation.Domain.DTO
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
 
+        // An ACTION tool call (JSON: { name, arguments }) waiting for the user to reply "yes" or "no".
+        public string? PendingAction { get; set; }
+
         public List<PolicyChatMessage> Messages { get; set; } = new();
     }
 

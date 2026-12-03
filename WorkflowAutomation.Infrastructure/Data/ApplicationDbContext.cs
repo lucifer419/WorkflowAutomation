@@ -26,6 +26,7 @@ namespace WorkflowAutomation.Infrastructure.Data
         public DbSet<PolicyDocument> PolicyDocuments { get; set; }
         public DbSet<PolicyChat> PolicyChats { get; set; }
         public DbSet<PolicyChatMessage> PolicyChatMessages { get; set; }
+        public DbSet<LeaveRequest> LeaveRequests { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -37,6 +38,7 @@ namespace WorkflowAutomation.Infrastructure.Data
             modelBuilder.Entity<PolicyDocument>().HasOne(d => d.UploadedBy).WithMany()
                 .HasForeignKey(d => d.UploadedByUserId).OnDelete(DeleteBehavior.Restrict);
             modelBuilder.Entity<PolicyChat>().HasIndex(c => new { c.UserId, c.UpdatedAt });
+            modelBuilder.Entity<LeaveRequest>().HasIndex(l => new { l.CreatedByUserId, l.FromDate });
         }
     }
 }

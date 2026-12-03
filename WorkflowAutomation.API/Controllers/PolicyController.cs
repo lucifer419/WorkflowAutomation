@@ -13,6 +13,7 @@ namespace WorkflowAutomation.API.Controllers
         private readonly IPolicyService _policyService;
 
         private int CurrentUserId => int.Parse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)!.Value);
+        private string CurrentRole => User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
 
         public PolicyController(IPolicyService policyService)
         {
@@ -65,7 +66,7 @@ namespace WorkflowAutomation.API.Controllers
 
         [HttpPost("ask")]
         public async Task<IActionResult> Ask(AskPolicyRequest request)
-            => Ok(await _policyService.AskAsync(CurrentUserId, request));
+            => Ok(await _policyService.AskAsync(CurrentUserId, CurrentRole, request));
 
         [HttpGet("chats")]
         public async Task<IActionResult> Chats([FromQuery] PageQuery query)

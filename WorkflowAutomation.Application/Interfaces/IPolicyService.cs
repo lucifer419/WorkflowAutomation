@@ -11,7 +11,7 @@ namespace WorkflowAutomation.Application.Interfaces
         Task<PagedResult<PolicyDocumentDTO>> SearchAsync(PolicyFilter filter);
         Task<PolicyFileDTO> GetFileAsync(int id);
 
-        Task<PolicyAnswerDTO> AskAsync(int userId, AskPolicyRequest request);
+        Task<PolicyAnswerDTO> AskAsync(int userId, string role, AskPolicyRequest request);
         Task<PagedResult<PolicyChatDTO>> GetChatsAsync(int userId, PageQuery query);
         Task<List<PolicyChatMessageDTO>> GetChatMessagesAsync(int userId, int chatId);
         Task DeleteChatAsync(int userId, int chatId);

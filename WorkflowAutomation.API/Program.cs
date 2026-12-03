@@ -8,6 +8,8 @@ using System.Text;
 using WorkflowAutomation.Application.Events;
 using WorkflowAutomation.Application.Events.Handlers;
 using WorkflowAutomation.Application.Interfaces;
+using WorkflowAutomation.Application.Mcp;
+using WorkflowAutomation.Application.Mcp.Tools;
 using WorkflowAutomation.Application.Services;
 using WorkflowAutomation.Domain.Mappings;
 using WorkflowAutomation.Infrastructure.Data;
@@ -45,6 +47,8 @@ namespace WorkflowAutomation.API
             builder.Services.AddScoped<IDepartmentService, DepartmentService>();
             builder.Services.AddScoped<IUserService, UserService>();
             builder.Services.AddScoped<IAttendanceService, AttendanceService>();
+            builder.Services.AddSingleton(builder.Configuration.GetSection("Leave").Get<LeaveOptions>() ?? new LeaveOptions());
+            builder.Services.AddScoped<ILeaveRequestService, LeaveRequestService>();
             builder.Services.AddSingleton(TimeProvider.System);
 
             // RAG (company policies): Ollama + PostgreSQL/pgvector.
@@ -59,6 +63,34 @@ namespace WorkflowAutomation.API
             builder.Services.AddSingleton(NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("VectorDb")!));
             builder.Services.AddSingleton<IPolicyVectorStore, PgPolicyVectorStore>();
             builder.Services.AddScoped<IPolicyService, PolicyService>();
+
+            // MCP: tools the AI can call (POST /mcp and the policy chat). Each tool checks the user's role.
+            builder.Services.AddScoped<IMcpTool, GetMyProfileTool>();
+            builder.Services.AddScoped<IMcpTool, SearchPoliciesTool>();
+            builder.Services.AddScoped<IMcpTool, ListDepartmentsTool>();
+            builder.Services.AddScoped<IMcpTool, GetMyPurchaseRequestsTool>();
+            builder.Services.AddScoped<IMcpTool, GetMyAttendanceTodayTool>();
+            builder.Services.AddScoped<IMcpTool, GetMyAttendanceMonthTool>();
+            builder.Services.AddScoped<IMcpTool, GetTeamAttendanceTodayTool>();
+            builder.Services.AddScoped<IMcpTool, GetPendingApprovalsTool>();
+            builder.Services.AddScoped<IMcpTool, SearchUsersTool>();
+            builder.Services.AddScoped<IMcpTool, GetAuditLogsTool>();
+            builder.Services.AddScoped<IMcpTool, GetMyLeaveRequestsTool>();
+            builder.Services.AddScoped<IMcpTool, GetMyLeaveBalanceTool>();
+            builder.Services.AddScoped<IMcpTool, GetPendingLeaveApprovalsTool>();
+            // Action tools (change data)
+            builder.Services.AddScoped<IMcpTool, CheckInTool>();
+            builder.Services.AddScoped<IMcpTool, CheckOutTool>();
+            builder.Services.AddScoped<IMcpTool, CreatePurchaseRequestTool>();
+            builder.Services.AddScoped<IMcpTool, CancelPurchaseRequestTool>();
+            builder.Services.AddScoped<IMcpTool, ApprovePurchaseRequestTool>();
+            builder.Services.AddScoped<IMcpTool, RejectPurchaseRequestTool>();
+            builder.Services.AddScoped<IMcpTool, ApplyLeaveTool>();
+            builder.Services.AddScoped<IMcpTool, CancelLeaveRequestTool>();
+            builder.Services.AddScoped<IMcpTool, ApproveLeaveRequestTool>();
+            builder.Services.AddScoped<IMcpTool, RejectLeaveRequestTool>();
+            builder.Services.AddScoped<IMcpToolRegistry, McpToolRegistry>();
+            builder.Services.AddScoped<IMcpServer, McpServer>();
             builder.Services.AddScoped<JwtService>();
             builder.Services.AddScoped<TokenBlacklistService>();
             builder.Services.AddScoped<IRoleService, RoleService>();
