@@ -5,6 +5,8 @@ using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 using WorkflowAutomation.Application.Events;
 using WorkflowAutomation.Application.Interfaces;
+using WorkflowAutomation.Application.Mcp;
+using WorkflowAutomation.Application.Services.ChatBot;
 using WorkflowAutomation.Domain.DTO;
 using WorkflowAutomation.Infrastructure.Data;
 using WorkflowAutomation.Infrastructure.Rag;
@@ -13,17 +15,20 @@ namespace WorkflowAutomation.Application.Services
 {
     public class PolicyService : IPolicyService
     {
-        private const string NoPoliciesAnswer = "No policy documents are available yet.";
-
         private readonly ApplicationDbContext _context;
         private readonly IEventPublisher _events;
         private readonly IOllamaClient _ollama;
         private readonly IPolicyVectorStore _vectors;
         private readonly RagOptions _options;
         private readonly TimeProvider _time;
+        // Chat helpers (Services/ChatBot/). Created here so this class keeps one constructor.
+        private readonly ChatRouter _router;
+        private readonly PolicyAnswerer _policy;
+        private readonly DataAnswerer _data;
+        private readonly ChatActions _actions;
 
         public PolicyService(ApplicationDbContext context, IEventPublisher events, IOllamaClient ollama,
-            IPolicyVectorStore vectors, RagOptions options, TimeProvider time)
+            IPolicyVectorStore vectors, RagOptions options, TimeProvider time, IMcpToolRegistry tools)
         {
             _context = context;
             _events = events;
@@ -31,6 +36,10 @@ namespace WorkflowAutomation.Application.Services
             _vectors = vectors;
             _options = options;
             _time = time;
+            _router = new ChatRouter(ollama);
+            _policy = new PolicyAnswerer(context, ollama, vectors, options);
+            _data = new DataAnswerer(ollama, tools, time);
+            _actions = new ChatActions(ollama, tools, time);
         }
 
         private DateTime UtcNow => _time.GetUtcNow().UtcDateTime;
@@ -162,7 +171,7 @@ namespace WorkflowAutomation.Application.Services
 
         // ---------- Chat ----------
 
-        public async Task<PolicyAnswerDTO> AskAsync(int userId, AskPolicyRequest request)
+        public async Task<PolicyAnswerDTO> AskAsync(int userId, string role, AskPolicyRequest request)
         {
             var question = request.Question?.Trim() ?? string.Empty;
             if (question.Length == 0)
@@ -194,7 +203,8 @@ namespace WorkflowAutomation.Application.Services
                 history = new();
             }
 
-            var (answer, sources) = await GenerateAnswerAsync(question, history);
+            var reply = await ReplyAsync(chat, question, history, new McpUser(userId, role));
+            chat.PendingAction = reply.PendingAction;
 
             var now = UtcNow;
             chat.UpdatedAt = now;
@@ -202,13 +212,13 @@ namespace WorkflowAutomation.Application.Services
             chat.Messages.Add(new PolicyChatMessage
             {
                 Role = "assistant",
-                Content = answer,
-                Sources = JsonSerializer.Serialize(sources),
+                Content = reply.Answer,
+                Sources = JsonSerializer.Serialize(reply.Sources),
                 CreatedAt = now
             });
             await _context.SaveChangesAsync();
 
-            return new PolicyAnswerDTO { ChatId = chat.Id, Answer = answer, Sources = sources };
+            return new PolicyAnswerDTO { ChatId = chat.Id, Answer = reply.Answer, Sources = reply.Sources };
         }
 
         public async Task<PagedResult<PolicyChatDTO>> GetChatsAsync(int userId, PageQuery query)
@@ -254,42 +264,46 @@ namespace WorkflowAutomation.Application.Services
             await _context.SaveChangesAsync();
         }
 
-        private async Task<(string Answer, List<PolicySourceDTO> Sources)> GenerateAnswerAsync(string question, List<PolicyChatMessage> history)
+        // One user message -> one bot reply. READ THIS METHOD FIRST: it is the whole chat flow.
+        // The helpers live in Services/ChatBot/:
+        //   ChatChecks     - simple text rules (yes/no, small talk, "did the user really ask for this?")
+        //   ChatRouter     - POLICY or DATA question?
+        //   PolicyAnswerer - search the policy PDFs (RAG) and answer from them
+        //   DataAnswerer   - answer with the MCP tools (my leaves, balance, apply leave...)
+        //   ChatActions    - tools that change data: ask for details, then "yes/no", then run
+        private async Task<ChatReply> ReplyAsync(PolicyChat chat, string question, List<PolicyChatMessage> history, McpUser user)
         {
-            var queryEmbedding = (await _ollama.EmbedAsync(new[] { question }))[0];
-            var matches = await _vectors.SearchAsync(queryEmbedding, _options.TopK);
-            if (matches.Count == 0)
-                return (NoPoliciesAnswer, new());
-
-            var docIds = matches.Select(m => m.DocumentId).Distinct().ToList();
-            var titles = await _context.PolicyDocuments.AsNoTracking()
-                .Where(d => docIds.Contains(d.Id))
-                .ToDictionaryAsync(d => d.Id, d => d.Title);
-            matches = matches.Where(m => titles.ContainsKey(m.DocumentId)).ToList();
-            if (matches.Count == 0)
-                return (NoPoliciesAnswer, new());
-
-            var context = string.Join("\n\n", matches.Select((m, i) =>
-                $"[{i + 1}] {titles[m.DocumentId]} (page {m.Page}):\n{m.Content}"));
-
-            var messages = new List<ChatMessage>
+            // 1. Was the bot waiting for "yes/no" or for missing details?
+            if (chat.PendingAction != null)
             {
-                new("system",
-                    "You are the company policy assistant. Answer the user's question using ONLY the policy excerpts below. " +
-                    "If the answer is not in the excerpts, say that you could not find it in the company policies. " +
-                    "Do not invent rules. Answer in English, clearly and concisely, and mention the policy name when useful.\n\n" +
-                    "Policy excerpts:\n" + context)
-            };
-            messages.AddRange(history.Select(h => new ChatMessage(h.Role, h.Content)));
-            messages.Add(new ChatMessage("user", question));
+                var pending = JsonDocument.Parse(chat.PendingAction).RootElement.Clone();
+                var kind = pending.TryGetProperty("kind", out var k) ? k.GetString() : "confirm";
 
-            var answer = await _ollama.ChatAsync(messages);
+                if (ChatChecks.IsNo(question))
+                    return new ChatReply("Okay, cancelled. Nothing was changed.", new());
+                if (kind == "confirm" && ChatChecks.IsYes(question))
+                    return new ChatReply(await _actions.RunAsync(pending, user), new());
+                if (kind == "details" && ChatChecks.IsDetailsReply(question) && pending.TryGetProperty("text", out var earlierText))
+                {
+                    var allText = earlierText.GetString() + "\n" + question;
+                    var filled = await _actions.FillDetailsAsync(pending.GetProperty("name").GetString() ?? "", allText, user);
+                    if (filled != null)
+                        return filled;
+                }
+                // Anything else: the waiting action is dropped and this is a normal new question.
+            }
 
-            var sources = matches
-                .GroupBy(m => (m.DocumentId, m.Page))
-                .Select(g => new PolicySourceDTO { DocumentId = g.Key.DocumentId, Title = titles[g.Key.DocumentId], Page = g.Key.Page })
-                .ToList();
-            return (answer, sources);
+            // 2. "hi", "thanks" -> fixed reply (no search, no sources).
+            if (ChatChecks.IsSmallTalk(question))
+                return new ChatReply(ChatChecks.SmallTalkAnswer, new());
+
+            // 3. DATA question (my records / an action) -> MCP tools.
+            if (await _router.IsDataQuestionAsync(question))
+                return await _data.AnswerAsync(question, user, await _policy.SearchAsync(question));
+
+            // 4. POLICY question -> fix spelling for the search only, then answer from the policy PDFs.
+            var found = await _policy.SearchAsync(await _policy.FixSpellingAsync(question));
+            return await _policy.AnswerAsync(question, found, history);
         }
 
         // ---------- Helpers ----------
@@ -332,7 +346,8 @@ namespace WorkflowAutomation.Application.Services
             if (pieces.Count == 0)
                 throw new InvalidOperationException("No text found in the PDF (scanned PDFs are not supported).");
 
-            var embeddings = await _ollama.EmbedAsync(pieces.Select(p => p.Text).ToList());
+            // The prefix is only for the embedding; the stored chunk text stays clean.
+            var embeddings = await _ollama.EmbedAsync(pieces.Select(p => _options.DocumentPrefix + p.Text).ToList());
             var chunks = pieces.Select((p, i) => new PolicyChunk(p.Page, i, p.Text, embeddings[i])).ToList();
             return (pageCount, chunks);
         }

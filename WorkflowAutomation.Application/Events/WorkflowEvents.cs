@@ -151,3 +151,38 @@ namespace WorkflowAutomation.Application.Events
         public int? EntityId => DocumentId;
     }
 }
+
+namespace WorkflowAutomation.Application.Events
+{
+    public record LeaveRequestCreatedEvent(int LeaveRequestId, int CreatedByUserId, LeaveType LeaveType, DateTime FromDate, DateTime ToDate) : DomainEvent, IAuditable
+    {
+        public string Action => "LeaveCreated";
+        public int? ActorUserId => CreatedByUserId;
+        public string? EntityType => "LeaveRequest";
+        public int? EntityId => LeaveRequestId;
+    }
+
+    public record LeaveRequestUpdatedEvent(int LeaveRequestId, int UpdatedByUserId) : DomainEvent, IAuditable
+    {
+        public string Action => "LeaveUpdated";
+        public int? ActorUserId => UpdatedByUserId;
+        public string? EntityType => "LeaveRequest";
+        public int? EntityId => LeaveRequestId;
+    }
+
+    public record LeaveRequestCancelledEvent(int LeaveRequestId, int CancelledByUserId) : DomainEvent, IAuditable
+    {
+        public string Action => "LeaveCancelled";
+        public int? ActorUserId => CancelledByUserId;
+        public string? EntityType => "LeaveRequest";
+        public int? EntityId => LeaveRequestId;
+    }
+
+    public record LeaveRequestStatusChangedEvent(int LeaveRequestId, RequestStatus NewStatus, int ActionByUserId, string? Remarks) : DomainEvent, IAuditable
+    {
+        public string Action => $"Leave{NewStatus}";
+        public int? ActorUserId => ActionByUserId;
+        public string? EntityType => "LeaveRequest";
+        public int? EntityId => LeaveRequestId;
+    }
+}
